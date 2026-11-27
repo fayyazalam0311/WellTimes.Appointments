@@ -9,12 +9,12 @@ namespace AuthService.Data
     {
         private readonly IUserRepository _userRepository;
         private readonly IPasswordHasher _passwordHasher;
-        private readonly SeedAdminSettings _settings;
+        private readonly SeedAdminSetting _settings;
         private readonly ILogger<AdminSeeder> _logger;
         public AdminSeeder(
             IUserRepository userRepository,
             IPasswordHasher passwordHasher,
-            IOptions<SeedAdminSettings> options,
+            IOptions<SeedAdminSetting> options,
             ILogger<AdminSeeder> logger)
         {
             _userRepository = userRepository;
@@ -45,7 +45,7 @@ namespace AuthService.Data
                 FullName = _settings.FullName.Trim(),
                 Email = email,
                 PasswordHash = _passwordHasher.Hash(_settings.Password),
-                Role = Roles.Admin
+                Role = Role.Admin
             };
 
             await _userRepository.AddAsync(admin, cancellationToken);

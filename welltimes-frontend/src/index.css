@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-ink: #0b2a3c;
+  --color-soft: #2f4a5a;
+  --color-navy: #06283d;
+  --color-sea: #0e7490;
+  --color-aqua: #22b8d4;
+  --color-aqua-bright: #5fd4e4;
+  --color-danger: #c2410c;
+  --color-success: #0f9d74;
+}
+
+@layer base {
+  body {
+    min-height: 100vh;
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    background:
+      radial-gradient(900px 600px at 85% -10%, rgba(95, 212, 228, 0.35), transparent 60%),
+      radial-gradient(800px 600px at -10% 110%, rgba(34, 184, 212, 0.25), transparent 60%),
+      linear-gradient(135deg, #06283d, #0b5c7a 55%, #1b8da5);
+    background-attachment: fixed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-aqua);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .glass-card {
+    background: rgba(255, 255, 255, 0.42);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    border-radius: 22px;
+    padding: 20px;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 8px 24px -12px rgba(6, 40, 61, 0.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

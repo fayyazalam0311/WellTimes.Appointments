@@ -4,20 +4,29 @@ namespace AppointmentService.Repositories
 {
     public interface IAppointmentRepository
     {
-        Task<bool> TryCreateAsync(
-            Appointment appointment, 
+        // CREATE
+        Task<bool> TryBookAsync(
+            Appointment appointment,
             CancellationToken cancellationToken = default);
-        Task<Appointment?> GetByIdAsync(
-            Guid id, 
+
+        // READ
+        Task<AppointmentDetail?> GetByIdAsync(
+            Guid id,
             CancellationToken cancellationToken = default);
-        Task<List<Appointment>> GetByPatientAsync(
-            Guid patientId, 
+
+        Task<IReadOnlyList<AppointmentDetail>> GetByPatientAsync(
+            Guid patientId,
             CancellationToken cancellationToken = default);
-        Task<List<Appointment>> GetByDoctorAsync(
-            Guid doctorId, 
+
+        Task<IReadOnlyList<AppointmentDetail>> GetByDoctorAsync(
+            Guid doctorId,
             CancellationToken cancellationToken = default);
-        Task UpdateAsync(
-            Appointment appointment, 
+
+        // UPDATE (cancel)
+        Task<AppointmentCancelResult> CancelAsync(
+            Guid appointmentId,
+            Guid patientId,
+            DateTime nowUtc,
             CancellationToken cancellationToken = default);
     }
 }

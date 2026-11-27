@@ -1,78 +1,121 @@
 ﻿using AppointmentService.Data;
 using AppointmentService.Models;
-using Microsoft.EntityFrameworkCore;
+using Dapper;
+using Microsoft.Data.SqlClient;
 
 namespace AppointmentService.Repositories
 {
     public class AppointmentRepository : IAppointmentRepository
     {
-        private readonly AppointmentDbContext _context;
+        private const int UniqueIndexViolation = 2601;
+        private const int UniqueConstraintViolation = 2627;
 
-        public AppointmentRepository(AppointmentDbContext context)
+        private readonly ISqlConnectionFactory _connectionFactory;
+
+        public AppointmentRepository(ISqlConnectionFactory connectionFactory)
         {
-            _context = context;
+            _connectionFactory = connectionFactory;
         }
 
-        public async Task<bool> TryCreateAsync(
+        // CREATE
+        public async Task<bool> TryBookAsync(
             Appointment appointment,
             CancellationToken cancellationToken = default)
         {
-            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            await using var connection = await _connectionFactory
+                .CreateOpenConnectionAsync(cancellationToken);
 
-            var rowsAffected = await _context.Slots
-                .Where(s => s.Id == appointment.SlotId && !s.IsBooked)
-                .ExecuteUpdateAsync(set => set.SetProperty(s => s.IsBooked, true), cancellationToken);
-
-            if (rowsAffected == 0)
+            try
+            {
+                return await connection.ExecuteScalarAsync<bool>(
+                    StoredProcedure.Command(
+                        StoredProcedures.Appointments.Book,
+                        new
+                        {
+                            appointment.Id,
+                            appointment.SlotId,
+                            appointment.PatientId,
+                            appointment.PatientName,
+                            appointment.CreatedAtUtc
+                        },
+                        cancellationToken: cancellationToken));
+            }
+            catch (SqlException exception) when (
+                exception.Number is UniqueIndexViolation or UniqueConstraintViolation)
             {
                 return false;
             }
-
-            _context.Appointments.Add(appointment);
-            await _context.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-
-            return true;
         }
 
-        public async Task<Appointment?> GetByIdAsync(
+        // READ
+        public async Task<AppointmentDetail?> GetByIdAsync(
             Guid id,
             CancellationToken cancellationToken = default)
         {
-            return await _context.Appointments
-                .Include(a => a.Slot)
-                .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+            await using var connection = await _connectionFactory
+                .CreateOpenConnectionAsync(cancellationToken);
+
+            return await connection.QuerySingleOrDefaultAsync<AppointmentDetail>(
+                StoredProcedure.Command(
+                    StoredProcedures.Appointments.GetById,
+                    new { Id = id },
+                    cancellationToken: cancellationToken));
         }
 
-        public async Task<List<Appointment>> GetByPatientAsync(
+        public async Task<IReadOnlyList<AppointmentDetail>> GetByPatientAsync(
             Guid patientId,
             CancellationToken cancellationToken = default)
         {
-            return await _context.Appointments
-                .AsNoTracking()
-                .Include(a => a.Slot)
-                .Where(a => a.PatientId == patientId)
-                .OrderBy(a => a.Slot.StartTimeUtc)
-                .ToListAsync(cancellationToken);
+            await using var connection = await _connectionFactory
+                .CreateOpenConnectionAsync(cancellationToken);
+
+            var appointments = await connection.QueryAsync<AppointmentDetail>(
+                StoredProcedure.Command(
+                    StoredProcedures.Appointments.GetByPatient,
+                    new { PatientId = patientId },
+                    cancellationToken: cancellationToken));
+
+            return appointments.AsList();
         }
-        public async Task<List<Appointment>> GetByDoctorAsync(
+
+        public async Task<IReadOnlyList<AppointmentDetail>> GetByDoctorAsync(
             Guid doctorId,
             CancellationToken cancellationToken = default)
         {
-            return await _context.Appointments
-                .AsNoTracking()
-                .Include(a => a.Slot)
-                .Where(a => a.Slot.DoctorId == doctorId)
-                .OrderBy(a => a.Slot.StartTimeUtc)
-                .ToListAsync(cancellationToken);
+            await using var connection = await _connectionFactory
+                .CreateOpenConnectionAsync(cancellationToken);
+
+            var appointments = await connection.QueryAsync<AppointmentDetail>(
+                StoredProcedure.Command(
+                    StoredProcedures.Appointments.GetByDoctor,
+                    new { DoctorId = doctorId },
+                    cancellationToken: cancellationToken));
+
+            return appointments.AsList();
         }
-        public async Task UpdateAsync(
-            Appointment appointment,
+
+        // UPDATE (cancel)
+        public async Task<AppointmentCancelResult> CancelAsync(
+            Guid appointmentId,
+            Guid patientId,
+            DateTime nowUtc,
             CancellationToken cancellationToken = default)
         {
-            await _context.SaveChangesAsync(cancellationToken);
+            await using var connection = await _connectionFactory
+                .CreateOpenConnectionAsync(cancellationToken);
+
+            var result = await connection.ExecuteScalarAsync<int>(
+                StoredProcedure.Command(
+                    StoredProcedures.Appointments.Cancel,
+                    new
+                    {
+                        AppointmentId = appointmentId,
+                        PatientId = patientId,
+                        NowUtc = nowUtc
+                    },
+                    cancellationToken: cancellationToken));
+
+            return (AppointmentCancelResult)result;
         }
-
-
     }
 }

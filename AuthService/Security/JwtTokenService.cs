@@ -9,9 +9,9 @@ namespace AuthService.Security
 {
     public class JwtTokenService : ITokenService
     {
-        private readonly JwtSettings _settings;
+        private readonly JwtSetting _settings;
 
-        public JwtTokenService(IOptions<JwtSettings> options)
+        public JwtTokenService(IOptions<JwtSetting> options)
         {
             _settings = options.Value;
         }

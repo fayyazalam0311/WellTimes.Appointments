@@ -1,8 +1,9 @@
-﻿namespace AppointmentService.Models;
-
-public static class Roles
+﻿namespace AppointmentService.Models
 {
-    public const string Admin = "Admin";
-    public const string Doctor = "Doctor";
-    public const string Patient = "Patient";
+    public static class Roles
+    {
+        public const string Admin = "Admin";
+        public const string Doctor = "Doctor";
+        public const string Patient = "Patient";
+    }
 }

@@ -21,21 +21,21 @@ namespace AuthService.Services
 
         public async Task<UserResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
         {
-            string NormalizedEmail = request.Email.Trim().ToLowerInvariant();
+            var normalizedEmail = request.Email.Trim().ToLowerInvariant();
 
-            User? ExistingUser = await _userRepository.GetByEmailAsync(NormalizedEmail, cancellationToken);
-            
-            if (ExistingUser is not null)
+            var existingUser = await _userRepository.GetByEmailAsync(normalizedEmail, cancellationToken);
+
+            if (existingUser is not null)
             {
-                throw new EmailAlreadyExistsException(NormalizedEmail);
+                throw new EmailAlreadyExistsException(normalizedEmail);
             }
 
             var user = new User
             {
                 FullName = request.FullName,
-                Email = NormalizedEmail,
+                Email = normalizedEmail,
                 PasswordHash = _passwordHasher.Hash(request.Password),
-                Role = Roles.Patient
+                Role = Role.Patient
             };
 
             await _userRepository.AddAsync(user, cancellationToken);
@@ -43,7 +43,7 @@ namespace AuthService.Services
             return new UserResponse
             {
                 Id = user.Id,
-                FullName= user.FullName,
+                FullName = user.FullName,
                 Email = user.Email,
                 Role = user.Role
             };
@@ -65,7 +65,7 @@ namespace AuthService.Services
             return new LoginResponse
             {
                 AccessToken = token.Token,
-                ExpiresAtUtc = token.ExpireAtUtc,
+                ExpiresAtUtc = token.ExpiresAtUtc,
                 User = new UserResponse
                 {
                     Id = user.Id,

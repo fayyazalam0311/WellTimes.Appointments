@@ -3,7 +3,7 @@ namespace AuthService.Security
 {
     public class BCryptPasswordHasher : IPasswordHasher
     {
-        public String Hash(string password)
+        public string Hash(string password)
         {
             return BCrypt.Net.BCrypt.HashPassword(password);
         }

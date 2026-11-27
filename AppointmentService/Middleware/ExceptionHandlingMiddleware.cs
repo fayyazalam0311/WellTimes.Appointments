@@ -35,7 +35,7 @@ namespace AppointmentService.Middleware
         private static async Task WriteResponseAsync(HttpContext context, int statusCode, string message)
         {
             context.Response.StatusCode = statusCode;
-            await context.Response.WriteAsJsonAsync(new { status = statusCode, message });
+            await context.Response.WriteAsJsonAsync(new { Status = statusCode, Message = message });
         }
     }
 }

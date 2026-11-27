@@ -4,23 +4,26 @@ namespace AppointmentService.Services
 {
     public interface IBookingService
     {
+        // CREATE
         Task<AppointmentResponse> BookAsync(
-            Guid patientId, 
-            BookAppointmentRequest request, 
+            Guid patientId,
+            string patientName,
+            BookAppointmentRequest request,
             CancellationToken cancellationToken = default);
 
-        Task<AppointmentResponse> CancelAsync(
-            Guid patientId, 
-            Guid appointmentId, 
-            CancellationToken cancellationToken = default);
-
+        // READ
         Task<List<AppointmentResponse>> GetForPatientAsync(
-            Guid patientId, 
+            Guid patientId,
             CancellationToken cancellationToken = default);
 
         Task<List<AppointmentResponse>> GetForDoctorAsync(
-            Guid doctorId, 
+            Guid doctorId,
             CancellationToken cancellationToken = default);
 
+        // UPDATE (cancel)
+        Task<AppointmentResponse> CancelAsync(
+            Guid patientId,
+            Guid appointmentId,
+            CancellationToken cancellationToken = default);
     }
 }

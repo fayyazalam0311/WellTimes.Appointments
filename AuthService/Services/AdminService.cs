@@ -35,7 +35,7 @@ namespace AuthService.Services
                 FullName = request.FullName.Trim(),
                 Email = email,
                 PasswordHash = _passwordHasher.Hash(request.Password),
-                Role = Roles.Doctor
+                Role = Role.Doctor
             };
 
             await _userRepository.AddAsync(doctor, cancellationToken);

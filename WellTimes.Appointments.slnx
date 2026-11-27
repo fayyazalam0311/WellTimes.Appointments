@@ -1,4 +1,15 @@
 <Solution>
+  <Folder Name="/DataBase/" />
+  <Folder Name="/DataBase/AppointmentDb/">
+    <File Path="AppointmentDb/001_Schema.sql" />
+    <File Path="AppointmentDb/002_StoredProcedures.sql" />
+  </Folder>
+  <Folder Name="/DataBase/AuthDb/">
+    <File Path="AuthDb/001_Schema.sql" />
+    <File Path="AuthDb/002_StoredProcedures.sql" />
+    <File Path="AuthDb/003_UserSummaries.sql" />
+  </Folder>
+  <Project Path="AggregateService/AggregateService.csproj" Id="331c15e5-ead8-4dca-bcc5-2b0192998a33" />
   <Project Path="AppointmentService/AppointmentService.csproj" />
   <Project Path="AuthService/AuthService.csproj" />
 </Solution>

@@ -1,0 +1,6 @@
+@AggregateService_HostAddress = http://localhost:5195
+
+GET {{AggregateService_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
