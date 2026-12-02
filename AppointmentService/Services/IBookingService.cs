@@ -12,6 +12,9 @@ namespace AppointmentService.Services
             CancellationToken cancellationToken = default);
 
         // READ
+        Task<List<AppointmentResponse>> GetAllAsync(
+            CancellationToken cancellationToken = default);
+
         Task<List<AppointmentResponse>> GetForPatientAsync(
             Guid patientId,
             CancellationToken cancellationToken = default);
@@ -20,7 +23,14 @@ namespace AppointmentService.Services
             Guid doctorId,
             CancellationToken cancellationToken = default);
 
-        // UPDATE (cancel)
+        Task<AppointmentResponse> GetByIdAsync(
+            Guid appointmentId,
+            Guid requesterId,
+            bool isAdmin,
+            bool isDoctor,
+            CancellationToken cancellationToken = default);
+
+        // UPDATE / DELETE (cancel)
         Task<AppointmentResponse> CancelAsync(
             Guid patientId,
             Guid appointmentId,

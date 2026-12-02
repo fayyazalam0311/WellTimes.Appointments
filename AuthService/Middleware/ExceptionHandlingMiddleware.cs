@@ -35,7 +35,12 @@ namespace AuthService.Middleware
         private static async Task WriteResponseAsync(HttpContext context, int statusCode, string message)
         {
             context.Response.StatusCode = statusCode;
-            await context.Response.WriteAsJsonAsync(new { Status = statusCode, Message = message });
+            await context.Response.WriteAsJsonAsync(new
+            {
+                Status = statusCode,
+                Message = message,
+                TraceId = context.TraceIdentifier,
+            });
         }
     }
 }

@@ -94,7 +94,21 @@ namespace AppointmentService.Repositories
             return appointments.AsList();
         }
 
-        // UPDATE (cancel)
+        public async Task<IReadOnlyList<AppointmentDetail>> GetAllAsync(
+            CancellationToken cancellationToken = default)
+        {
+            await using var connection = await _connectionFactory
+                .CreateOpenConnectionAsync(cancellationToken);
+
+            var appointments = await connection.QueryAsync<AppointmentDetail>(
+                StoredProcedure.Command(
+                    StoredProcedures.Appointments.GetAll,
+                    cancellationToken: cancellationToken));
+
+            return appointments.AsList();
+        }
+
+        // UPDATE / soft-delete (cancel)
         public async Task<AppointmentCancelResult> CancelAsync(
             Guid appointmentId,
             Guid patientId,

@@ -1,11 +1,14 @@
 import {
+  BadgeCheck,
   CalendarCheck,
   CalendarClock,
   CalendarPlus,
   ClipboardList,
   Clock,
+  Layers,
   LayoutDashboard,
   UserPlus,
+  Users,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { Role } from './types/api'
@@ -21,6 +24,7 @@ export const navigationByRole: Record<Role, NavItem[]> = {
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { label: 'Open Slots', path: '/slots', icon: Clock },
     { label: 'My Appointments', path: '/appointments', icon: CalendarCheck },
+    { label: 'Membership', path: '/membership', icon: BadgeCheck },
   ],
   Doctor: [
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
@@ -31,6 +35,8 @@ export const navigationByRole: Record<Role, NavItem[]> = {
   Admin: [
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { label: 'Doctors', path: '/doctors', icon: UserPlus },
+    { label: 'Plans', path: '/membership-plans', icon: Layers },
+    { label: 'Memberships', path: '/memberships', icon: Users },
   ],
 }
 

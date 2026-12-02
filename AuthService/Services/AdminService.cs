@@ -1,55 +1,22 @@
 ﻿using AuthService.DTOs;
-using AuthService.Exceptions;
 using AuthService.Models;
-using AuthService.Repositories;
-using AuthService.Security;
 
 namespace AuthService.Services
 {
     public class AdminService : IAdminService
     {
-        private readonly IUserRepository _userRepository;
-        private readonly IPasswordHasher _passwordHasher;
+        private readonly IUserService _userService;
 
-        public AdminService(IUserRepository userRepository, IPasswordHasher passwordHasher)
+        public AdminService(IUserService userService)
         {
-            _userRepository = userRepository;
-            _passwordHasher = passwordHasher;
+            _userService = userService;
         }
 
-        public async Task<UserResponse> CreateDoctorAsync(
+        public Task<UserResponse> CreateDoctorAsync(
             RegisterRequest request,
             CancellationToken cancellationToken = default)
         {
-            var email = request.Email.Trim().ToLowerInvariant();
-
-            if (await _userRepository.GetByEmailAsync(
-                email, 
-                cancellationToken) is not null)
-            {
-                throw new EmailAlreadyExistsException(email);
-            }
-
-            var doctor = new User
-            {
-                FullName = request.FullName.Trim(),
-                Email = email,
-                PasswordHash = _passwordHasher.Hash(request.Password),
-                Role = Role.Doctor
-            };
-
-            await _userRepository.AddAsync(doctor, cancellationToken);
-
-            return new UserResponse
-            {
-                Id = doctor.Id,
-                FullName = doctor.FullName,
-                Email = doctor.Email,
-                Role = doctor.Role
-            };
-
-
+            return _userService.CreateAsync(request, Role.Doctor, cancellationToken);
         }
-
     }
 }

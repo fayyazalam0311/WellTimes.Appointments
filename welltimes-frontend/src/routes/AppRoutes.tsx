@@ -8,7 +8,10 @@ import BookingsPage from '../pages/BookingsPage'
 import CreateSlotPage from '../pages/CreateSlotPage'
 import DashboardPage from '../pages/DashboardPage'
 import DoctorsPage from '../pages/DoctorsPage'
+import MembershipPlansPage from '../pages/MembershipPlansPage'
+import MembershipsPage from '../pages/MembershipsPage'
 import MyAppointmentsPage from '../pages/MyAppointmentsPage'
+import MyMembershipPage from '../pages/MyMembershipPage'
 import MySlotsPage from '../pages/MySlotsPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import OpenSlotsPage from '../pages/OpenSlotsPage'
@@ -40,6 +43,7 @@ function AppRoutes() {
           <Route element={<RoleRoute allowed={['Patient']} />}>
             <Route path="/slots" element={<OpenSlotsPage />} />
             <Route path="/appointments" element={<MyAppointmentsPage />} />
+            <Route path="/membership" element={<MyMembershipPage />} />
           </Route>
 
           <Route element={<RoleRoute allowed={['Doctor']} />}>
@@ -50,6 +54,8 @@ function AppRoutes() {
 
           <Route element={<RoleRoute allowed={['Admin']} />}>
             <Route path="/doctors" element={<DoctorsPage />} />
+            <Route path="/membership-plans" element={<MembershipPlansPage />} />
+            <Route path="/memberships" element={<MembershipsPage />} />
           </Route>
 
           <Route path="*" element={<NotFoundPage />} />

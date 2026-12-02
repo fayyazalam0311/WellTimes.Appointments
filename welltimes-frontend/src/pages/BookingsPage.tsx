@@ -1,14 +1,17 @@
-import { getDoctorAppointments } from '../api/appointments'
+import { getAppointmentOverview } from '../api/aggregate'
 import Badge from '../components/Badge'
 import DateBadge from '../components/DateBadge'
+import EmailLink from '../components/EmailLink'
 import EmptyState from '../components/EmptyState'
 import LoadError from '../components/LoadError'
+import Notice from '../components/Notice'
 import PageHeader from '../components/PageHeader'
 import { useApiData } from '../hooks/useApiData'
 import { formatTime, formatWeekdayDate, getPatientLabel, parseUtc } from '../utils/format'
 
 function BookingsPage() {
-  const { data: bookings, error, loading, reload } = useApiData(getDoctorAppointments)
+  const { data, error, loading, reload } = useApiData(getAppointmentOverview)
+  const bookings = data?.items
 
   return (
     <>
@@ -19,7 +22,15 @@ function BookingsPage() {
 
       {error && <LoadError message={error} onRetry={reload} />}
 
-      {loading && !bookings && <EmptyState message="Loading bookings..." />}
+      {data && data.warnings.length > 0 && (
+        <div className="mb-4 space-y-3">
+          {data.warnings.map((warning) => (
+            <Notice key={warning} message={warning} />
+          ))}
+        </div>
+      )}
+
+      {loading && !data && <EmptyState message="Loading bookings..." />}
 
       {bookings && bookings.length === 0 && (
         <EmptyState message="No bookings yet. Patients can book as soon as you publish a slot." />
@@ -39,6 +50,7 @@ function BookingsPage() {
                   <p className="truncate font-bold text-ink">
                     {getPatientLabel(booking.patientName, booking.patientId)}
                   </p>
+                  <EmailLink email={booking.patientEmail} />
                   <p className="text-sm text-soft">
                     {formatWeekdayDate(start)}, {formatTime(start)} to {formatTime(end)}
                   </p>

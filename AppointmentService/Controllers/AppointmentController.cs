@@ -33,10 +33,27 @@ namespace AppointmentService.Controllers
                 request,
                 cancellationToken);
 
-            return StatusCode(StatusCodes.Status201Created, appointment);
+            return CreatedAtAction(nameof(GetById), new { id = appointment.Id }, appointment);
         }
 
-        // READ
+        // READ (Get All — role-scoped)
+        [HttpGet]
+        [ProducesResponseType(typeof(List<AppointmentResponse>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
+        {
+            if (User.IsInRole(Roles.Admin))
+            {
+                return Ok(await _bookingService.GetAllAsync(cancellationToken));
+            }
+
+            if (User.IsInRole(Roles.Doctor))
+            {
+                return Ok(await _bookingService.GetForDoctorAsync(User.GetUserId(), cancellationToken));
+            }
+
+            return Ok(await _bookingService.GetForPatientAsync(User.GetUserId(), cancellationToken));
+        }
+
         [HttpGet("my")]
         [Authorize(Roles = Roles.Patient)]
         [ProducesResponseType(typeof(List<AppointmentResponse>), StatusCodes.Status200OK)]
@@ -61,7 +78,56 @@ namespace AppointmentService.Controllers
             return Ok(appointments);
         }
 
-        // UPDATE (cancel)
+        // READ (Get By ID)
+        [HttpGet("{id:guid}")]
+        [ProducesResponseType(typeof(AppointmentResponse), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetById(
+            Guid id,
+            CancellationToken cancellationToken)
+        {
+            var appointment = await _bookingService.GetByIdAsync(
+                id,
+                User.GetUserId(),
+                User.IsInRole(Roles.Admin),
+                User.IsInRole(Roles.Doctor),
+                cancellationToken);
+
+            return Ok(appointment);
+        }
+
+        // UPDATE (cancel — status change)
+        [HttpPut("{id:guid}")]
+        [Authorize(Roles = Roles.Patient)]
+        [ProducesResponseType(typeof(AppointmentResponse), StatusCodes.Status200OK)]
+        public async Task<IActionResult> Update(
+            Guid id,
+            CancellationToken cancellationToken)
+        {
+            var appointment = await _bookingService.CancelAsync(
+                User.GetUserId(),
+                id,
+                cancellationToken);
+
+            return Ok(appointment);
+        }
+
+        // DELETE (soft cancel)
+        [HttpDelete("{id:guid}")]
+        [Authorize(Roles = Roles.Patient)]
+        [ProducesResponseType(typeof(AppointmentResponse), StatusCodes.Status200OK)]
+        public async Task<IActionResult> Delete(
+            Guid id,
+            CancellationToken cancellationToken)
+        {
+            var appointment = await _bookingService.CancelAsync(
+                User.GetUserId(),
+                id,
+                cancellationToken);
+
+            return Ok(appointment);
+        }
+
+        // Legacy cancel route (same as DELETE / UPDATE)
         [HttpPost("{id:guid}/cancel")]
         [Authorize(Roles = Roles.Patient)]
         [ProducesResponseType(typeof(AppointmentResponse), StatusCodes.Status200OK)]

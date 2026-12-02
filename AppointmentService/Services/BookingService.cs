@@ -75,6 +75,13 @@ namespace AppointmentService.Services
         }
 
         // READ
+        public async Task<List<AppointmentResponse>> GetAllAsync(
+            CancellationToken cancellationToken = default)
+        {
+            var appointments = await _appointmentRepository.GetAllAsync(cancellationToken);
+            return appointments.Select(ToResponse).ToList();
+        }
+
         public async Task<List<AppointmentResponse>> GetForPatientAsync(
             Guid patientId,
             CancellationToken cancellationToken = default)
@@ -97,7 +104,35 @@ namespace AppointmentService.Services
             return appointments.Select(ToResponse).ToList();
         }
 
-        // UPDATE (cancel)
+        public async Task<AppointmentResponse> GetByIdAsync(
+            Guid appointmentId,
+            Guid requesterId,
+            bool isAdmin,
+            bool isDoctor,
+            CancellationToken cancellationToken = default)
+        {
+            var detail = await _appointmentRepository.GetByIdAsync(appointmentId, cancellationToken)
+                ?? throw new AppointmentNotFoundException();
+
+            if (isAdmin)
+            {
+                return ToResponse(detail);
+            }
+
+            if (isDoctor && detail.DoctorId == requesterId)
+            {
+                return ToResponse(detail);
+            }
+
+            if (detail.PatientId == requesterId)
+            {
+                return ToResponse(detail);
+            }
+
+            throw new AppointmentNotFoundException();
+        }
+
+        // UPDATE / DELETE (cancel)
         public async Task<AppointmentResponse> CancelAsync(
             Guid patientId,
             Guid appointmentId,

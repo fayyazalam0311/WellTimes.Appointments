@@ -60,6 +60,16 @@ namespace AppointmentService.Services
             return slots.Select(ToResponse).ToList();
         }
 
+        public async Task<SlotResponse> GetByIdAsync(
+            Guid slotId,
+            CancellationToken cancellationToken = default)
+        {
+            var slot = await _slotRepository.GetByIdAsync(slotId, cancellationToken)
+                ?? throw new SlotNotFoundException();
+
+            return ToResponse(slot);
+        }
+
         // UPDATE
         public async Task<SlotResponse> UpdateAsync(
             Guid doctorId,

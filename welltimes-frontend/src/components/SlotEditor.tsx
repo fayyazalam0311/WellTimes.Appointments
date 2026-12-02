@@ -19,11 +19,12 @@ import Input from './Input'
 
 type SlotEditorProps = {
   slot: Slot
+  bookedBy?: { name: string; email: string | null } | null
   onCancel: () => void
   onSaved: () => void
 }
 
-function SlotEditor({ slot, onCancel, onSaved }: SlotEditorProps) {
+function SlotEditor({ slot, bookedBy = null, onCancel, onSaved }: SlotEditorProps) {
   const { showToast, showError } = useToast()
   const confirm = useConfirm()
 
@@ -45,10 +46,14 @@ function SlotEditor({ slot, onCancel, onSaved }: SlotEditorProps) {
     }
 
     if (slot.isBooked) {
+      const who = bookedBy ? bookedBy.name : 'A patient'
+      const contact = bookedBy?.email
+        ? `They are not notified automatically, so please contact them at ${bookedBy.email}.`
+        : 'They are not notified automatically, so please contact them.'
+
       const confirmed = await confirm({
         title: 'Move a booked appointment?',
-        message:
-          'A patient has booked this slot. Their appointment will move to the new time. They are not notified automatically, so please contact them.',
+        message: `${who} has booked this slot. Their appointment will move to the new time. ${contact}`,
         confirmLabel: 'Move appointment',
       })
       if (!confirmed) return
@@ -76,7 +81,7 @@ function SlotEditor({ slot, onCancel, onSaved }: SlotEditorProps) {
 
       {slot.isBooked && (
         <p className="rounded-[14px] border border-sea/25 bg-sea/10 px-3.5 py-3 text-sm font-medium text-ink">
-          This slot is booked. If you change its time, the patient&apos;s appointment moves with it.
+          {`This slot is booked${bookedBy ? ` by ${bookedBy.name}` : ''}. If you change its time, the patient's appointment moves with it.`}
         </p>
       )}
 

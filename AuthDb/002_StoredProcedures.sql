@@ -1,7 +1,8 @@
 USE WellTimes_AuthDb;
 GO
 
--- ============================== Users (CRUD) ==============================
+-- ============================== Users (Create + GetByEmail) ==============================
+-- Full Users CRUD SPs live in 007_Users_Crud_StoredProcedures.sql
 
 -- CREATE
 CREATE OR ALTER PROCEDURE dbo.usp_Users_Create

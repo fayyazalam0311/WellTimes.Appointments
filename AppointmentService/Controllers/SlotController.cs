@@ -33,16 +33,23 @@ namespace AppointmentService.Controllers
                 request,
                 cancellationToken);
 
-            return StatusCode(StatusCodes.Status201Created, slot);
+            return CreatedAtAction(nameof(GetById), new { id = slot.Id }, slot);
         }
 
-        // READ
+        // READ (Get All — open/bookable slots)
+        [HttpGet]
+        [ProducesResponseType(typeof(List<SlotResponse>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
+        {
+            var slots = await _slotService.GetAvailableAsync(cancellationToken);
+            return Ok(slots);
+        }
+
         [HttpGet("available")]
         [ProducesResponseType(typeof(List<SlotResponse>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetAvailable(CancellationToken cancellationToken)
         {
             var slots = await _slotService.GetAvailableAsync(cancellationToken);
-
             return Ok(slots);
         }
 
@@ -56,6 +63,17 @@ namespace AppointmentService.Controllers
                 cancellationToken);
 
             return Ok(slots);
+        }
+
+        // READ (Get By ID)
+        [HttpGet("{id:guid}")]
+        [ProducesResponseType(typeof(SlotResponse), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetById(
+            Guid id,
+            CancellationToken cancellationToken)
+        {
+            var slot = await _slotService.GetByIdAsync(id, cancellationToken);
+            return Ok(slot);
         }
 
         // UPDATE

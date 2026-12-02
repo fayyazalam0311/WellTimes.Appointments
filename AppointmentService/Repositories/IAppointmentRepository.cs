@@ -22,7 +22,10 @@ namespace AppointmentService.Repositories
             Guid doctorId,
             CancellationToken cancellationToken = default);
 
-        // UPDATE (cancel)
+        Task<IReadOnlyList<AppointmentDetail>> GetAllAsync(
+            CancellationToken cancellationToken = default);
+
+        // UPDATE / soft-delete (cancel)
         Task<AppointmentCancelResult> CancelAsync(
             Guid appointmentId,
             Guid patientId,

@@ -260,6 +260,20 @@ BEGIN
 END;
 GO
 
+CREATE OR ALTER PROCEDURE dbo.usp_Appointments_GetAll
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT a.Id, a.SlotId, a.PatientId, a.PatientName,
+           s.DoctorId, s.DoctorName, s.StartTimeUtc, s.EndTimeUtc,
+           a.Status, a.CreatedAtUtc, a.CancelledAtUtc
+    FROM dbo.Appointments AS a
+    INNER JOIN dbo.Slots AS s ON s.Id = a.SlotId
+    ORDER BY s.StartTimeUtc;
+END;
+GO
+
 -- UPDATE / soft-delete (Cancel)
 CREATE OR ALTER PROCEDURE dbo.usp_Appointments_Cancel
     @AppointmentId uniqueidentifier,

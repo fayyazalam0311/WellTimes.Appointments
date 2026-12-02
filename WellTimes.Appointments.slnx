@@ -5,9 +5,12 @@
     <File Path="AppointmentDb/002_StoredProcedures.sql" />
   </Folder>
   <Folder Name="/DataBase/AuthDb/">
+    <File Path="006_SeedMembershipPlans.sql" />
     <File Path="AuthDb/001_Schema.sql" />
     <File Path="AuthDb/002_StoredProcedures.sql" />
     <File Path="AuthDb/003_UserSummaries.sql" />
+    <File Path="AuthDb/004_Membership_Schema.sql" />
+    <File Path="AuthDb/005_Membership_StoredProcedures.sql" />
   </Folder>
   <Project Path="AggregateService/AggregateService.csproj" Id="331c15e5-ead8-4dca-bcc5-2b0192998a33" />
   <Project Path="AppointmentService/AppointmentService.csproj" />

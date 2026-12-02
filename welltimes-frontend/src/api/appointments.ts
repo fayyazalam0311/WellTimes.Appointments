@@ -52,7 +52,7 @@ export function getDoctorAppointments(): Promise<Appointment[]> {
 }
 
 export function cancelAppointment(id: string): Promise<Appointment> {
-  return request<Appointment>(APPOINTMENT_API_URL, `/api/appointments/${id}/cancel`, {
-    method: 'POST',
+  return request<Appointment>(APPOINTMENT_API_URL, `/api/appointments/${id}`, {
+    method: 'DELETE',
   })
 }

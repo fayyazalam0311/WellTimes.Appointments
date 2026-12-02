@@ -1,3 +1,5 @@
+const CURRENCY_CODE = 'PKR'
+
 export function getInitials(fullName: string): string {
   const parts = fullName.trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return '?'
@@ -45,6 +47,10 @@ export function formatWeekdayDate(date: Date): string {
   return date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
 }
 
+export function formatShortDate(date: Date): string {
+  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 export function getMonthAbbr(date: Date): string {
   return date.toLocaleDateString(undefined, { month: 'short' })
 }
@@ -64,4 +70,17 @@ export function toTimeInputValue(date: Date): string {
 
 export function getPatientLabel(patientName: string | undefined, patientId: string): string {
   return patientName?.trim() || `Patient #${patientId.slice(-4).toUpperCase()}`
+}
+
+export function formatPrice(value: number): string {
+  return new Intl.NumberFormat(undefined, {
+    style: 'currency',
+    currency: CURRENCY_CODE,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(value)
+}
+
+export function daysUntil(date: Date, from: Date = new Date()): number {
+  return Math.max(0, Math.ceil((date.getTime() - from.getTime()) / 86400000))
 }

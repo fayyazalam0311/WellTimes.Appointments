@@ -19,6 +19,10 @@ namespace AppointmentService.Services
             Guid doctorId,
             CancellationToken cancellationToken = default);
 
+        Task<SlotResponse> GetByIdAsync(
+            Guid slotId,
+            CancellationToken cancellationToken = default);
+
         // UPDATE
         Task<SlotResponse> UpdateAsync(
             Guid doctorId,

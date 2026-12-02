@@ -1,24 +1,29 @@
 import { useState } from 'react'
-import { cancelAppointment, getMyAppointments } from '../api/appointments'
+import { getAppointmentOverview } from '../api/aggregate'
+import { cancelAppointment } from '../api/appointments'
 import Badge from '../components/Badge'
 import Button from '../components/Button'
 import DateBadge from '../components/DateBadge'
+import EmailLink from '../components/EmailLink'
 import EmptyState from '../components/EmptyState'
 import LoadError from '../components/LoadError'
+import Notice from '../components/Notice'
 import PageHeader from '../components/PageHeader'
 import { useConfirm } from '../context/useConfirm'
 import { useToast } from '../context/useToast'
 import { useApiData } from '../hooks/useApiData'
-import type { Appointment } from '../types/api'
+import type { AppointmentOverview } from '../types/api'
 import { formatTime, formatWeekdayDate, isInFuture, parseUtc } from '../utils/format'
 
 function MyAppointmentsPage() {
-  const { data: appointments, error, loading, reload } = useApiData(getMyAppointments)
+  const { data, error, loading, reload } = useApiData(getAppointmentOverview)
   const { showToast, showError } = useToast()
   const confirm = useConfirm()
   const [cancellingId, setCancellingId] = useState<string | null>(null)
 
-  async function handleCancel(appointment: Appointment) {
+  const appointments = data?.items
+
+  async function handleCancel(appointment: AppointmentOverview) {
     const start = parseUtc(appointment.startTimeUtc)
 
     const confirmed = await confirm({
@@ -52,7 +57,15 @@ function MyAppointmentsPage() {
 
       {error && <LoadError message={error} onRetry={reload} />}
 
-      {loading && !appointments && <EmptyState message="Loading your appointments..." />}
+      {data && data.warnings.length > 0 && (
+        <div className="mb-4 space-y-3">
+          {data.warnings.map((warning) => (
+            <Notice key={warning} message={warning} />
+          ))}
+        </div>
+      )}
+
+      {loading && !data && <EmptyState message="Loading your appointments..." />}
 
       {appointments && appointments.length === 0 && (
         <EmptyState message="You have no appointments yet. Open the Open Slots page to book one." />
@@ -71,6 +84,7 @@ function MyAppointmentsPage() {
 
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-bold text-ink">{appointment.doctorName}</p>
+                  <EmailLink email={appointment.doctorEmail} />
                   <p className="text-sm text-soft">
                     {formatWeekdayDate(start)}, {formatTime(start)} to {formatTime(end)}
                   </p>

@@ -26,10 +26,11 @@
 
             // READ
             public const string GetById = "dbo.usp_Appointments_GetById";
+            public const string GetAll = "dbo.usp_Appointments_GetAll";
             public const string GetByPatient = "dbo.usp_Appointments_GetByPatient";
             public const string GetByDoctor = "dbo.usp_Appointments_GetByDoctor";
 
-            // UPDATE (cancel)
+            // UPDATE / soft-delete (cancel)
             public const string Cancel = "dbo.usp_Appointments_Cancel";
         }
     }
