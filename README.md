@@ -1,135 +1,197 @@
-# WellTimes Appointment Booking System
-
-A simple microservices-based online appointment booking system built with **ASP.NET Core (.NET 10)**, **Entity Framework Core** and **SQL Server**. Doctors publish time slots, patients book and cancel them, and admins manage doctor accounts. Access is protected by **JWT authentication** and **role-based access control (RBAC)**.
-
-> Built as an internship project. The goal is a clean, understandable design, deliberately without over-engineering.
+I'm in **Ask mode**, so I can't overwrite `README.md` on disk. Below is a full replacement README for the **current** app (Dapper + SPs, Aggregate BFF, memberships, React frontend). Switch to **Agent mode** if you want me to write it into the repo.
 
 ---
 
+```markdown
+# WellTimes Appointment Booking System
+
+A microservices-based online appointment booking system built with ASP.NET Core (.NET 10), Dapper, SQL Server stored procedures, and a React (Vite) frontend. Doctors publish time slots, patients book and cancel them, admins manage doctor accounts and membership plans, and an Aggregate (BFF) service enriches appointment lists with contact emails.
+
+Built as an internship project. The goal is a clean, understandable design—without unnecessary over-engineering.
+
 ## Table of contents
 
-1. [Architecture](#architecture)
-2. [Tech stack](#tech-stack)
-3. [Project structure](#project-structure)
-4. [Getting started](#getting-started)
-5. [Roles and permissions](#roles-and-permissions)
-6. [API reference](#api-reference)
-7. [How authentication works](#how-authentication-works)
-8. [Error handling and crash handling](#error-handling-and-crash-handling)
-9. [Double-booking protection](#double-booking-protection)
-10. [SOLID principles in this codebase](#solid-principles-in-this-codebase)
-11. [Manual test walkthrough](#manual-test-walkthrough)
-12. [Production notes](#production-notes)
-13. [Known limitations](#known-limitations)
-14. [Future improvements](#future-improvements)
+- [Architecture](#architecture)
+- [Tech stack](#tech-stack)
+- [Project structure](#project-structure)
+- [Getting started](#getting-started)
+- [Roles and permissions](#roles-and-permissions)
+- [API reference](#api-reference)
+- [How authentication works](#how-authentication-works)
+- [AggregateService (BFF)](#aggregateservice-bff)
+- [Error handling](#error-handling)
+- [Double-booking protection](#double-booking-protection)
+- [Memberships](#memberships)
+- [SOLID principles](#solid-principles-in-this-codebase)
+- [Manual test walkthrough](#manual-test-walkthrough)
+- [Production notes](#production-notes)
+- [Known limitations](#known-limitations)
+- [Future improvements](#future-improvements)
 
 ---
 
 ## Architecture
 
-Two small services, each with **its own database**. They never read each other's tables and never call each other. The only thing they share is the JWT configuration (issuer, audience and secret key).
+Three backend services (plus a SPA). **AuthService** and **AppointmentService** each own a database and never read each other's tables. They do not call each other at runtime for booking. They share JWT settings (issuer, audience, secret).
+
+**AggregateService** is a small BFF: it calls AppointmentService (user JWT) and AuthService internal APIs (service key) to return appointment overviews with emails. It does **not** own a database and does **not** replace direct frontend calls to Auth or Appointment for login, slots, booking, or memberships.
 
 ```
-                    +-----------------------+
-   Register/Login   |     AuthService       |     WellTimes_AuthDb
-  ----------------> |  users, passwords,    | --> (Users)
-   Admin: create    |  JWT issuing, admin   |
-   doctors          +-----------+-----------+
-                                |
-                      JWT token (sub, name, role)
-                                |
-                                v
-                    +-----------------------+
-   Slots, booking,  |  AppointmentService   |     WellTimes_AppointmentDb
-   cancelling       |  validates JWT,       | --> (Slots, Appointments)
-  ----------------> |  enforces roles       |
-                    +-----------------------+
+                         +------------------------+
+  Register / login       |      AuthService       |     WellTimes_AuthDb
+  Users / memberships    |  JWT, users, plans,    | --> Users, MembershipPlans,
+  Admin: doctors         |  memberships           |     Memberships
+                         +-----------+------------+
+                                     |
+                           JWT (sub, name, role)
+                                     |
+         +---------------------------+----------------------------+
+         |                           |                            |
+         v                           v                            v
++------------------+      +----------------------+      +---------------------+
+| AppointmentSvc   |      |  AggregateService    |      |  React frontend     |
+| slots, bookings  | <----|  BFF overview+emails | <----|  Vite :5173         |
+| WellTimes_       |      |  (no database)       |      |  Auth / Appt / Agg  |
+| AppointmentDb    |      +----------+-----------+      +---------------------+
++------------------+                 |
+                                     | X-Service-Key
+                                     v
+                              Auth internal users API
 ```
 
-**Key design decisions**
+### Key design decisions
 
-- **Database per service.** `Appointments` stores `PatientId` and `Slots` stores `DoctorId` as plain Guids copied from the token's `sub` claim. There is no foreign key to a users table, because users live in another service's database.
-- **Stateless authorization.** AppointmentService validates the token signature locally using the shared secret. It never calls AuthService, so there is no runtime coupling between the two.
-- **Layered design inside each service:** Controller -> Service -> Repository -> Database, with interfaces between the layers.
-- **Small duplicated files instead of a shared library** (`AppException`, `ExceptionHandlingMiddleware`, `Roles`, the OpenAPI Bearer transformer). A shared project would force both services to be rebuilt and released together.
+| Decision | Why |
+|----------|-----|
+| **Database per service** | Appointments store `PatientId` / slots store `DoctorId` as Guids from the JWT `sub`. No FK to AuthDb. |
+| **Stateless JWT auth** | AppointmentService and AggregateService validate tokens locally with the shared secret. Booking does not call AuthService. |
+| **Dapper + stored procedures** | All inserts/updates/deletes/selects/searches go through SQL Server SPs—no EF Core runtime queries. |
+| **Layered services** | Controller → Service → Repository → SP. |
+| **Small duplicated files** | `AppException`, middleware, `Roles`, Bearer OpenAPI transformer duplicated per service instead of a shared library that couples releases. |
+| **Aggregate as BFF** | Orchestrates read models (emails). Soft-fails Auth enrichment; hard-fails if Appointment is unavailable. |
+
+---
 
 ## Tech stack
 
 | Area | Choice |
-|---|---|
-| Framework | ASP.NET Core Web API (.NET 10), controllers |
+|------|--------|
+| APIs | ASP.NET Core Web API (.NET 10), controllers |
 | Database | SQL Server (LocalDB for development) |
-| ORM | Entity Framework Core with migrations |
-| Authentication | JWT bearer tokens (HMAC-SHA256) |
-| Password hashing | BCrypt (`BCrypt.Net-Next`) |
-| API documentation | OpenAPI plus Swagger UI (`Swashbuckle.AspNetCore.SwaggerUI`) |
-| Health checks | `Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore` |
+| Data access | Dapper + SQL Server stored procedures |
+| Auth | JWT bearer (HMAC-SHA256), RBAC |
+| Password hashing | BCrypt (BCrypt.Net-Next) |
+| API docs | OpenAPI + Swagger UI (Development) |
+| Frontend | React + TypeScript + Vite |
+| Resilience (Aggregate) | `Microsoft.Extensions.Http.Resilience` on outbound HttpClients |
+
+---
 
 ## Project structure
 
 ```
 WellTimes.Appointments/
-├── AuthService/
-│   ├── Controllers/        AuthController, AdminController
-│   ├── Services/           IAccountService / AccountService, IAdminService / AdminService
-│   ├── Repositories/       IUserRepository / UserRepository
-│   ├── Security/           IPasswordHasher, ITokenService, JwtSettings, SeedAdminSettings, ...
-│   ├── Data/               AuthDbContext, AdminSeeder
-│   ├── Models/             User, Roles
-│   ├── DTOs/               RegisterRequest, LoginRequest, LoginResponse, UserResponse
-│   ├── Exceptions/         AppException, EmailAlreadyExistsException, InvalidCredentialsException
-│   └── Middleware/         ExceptionHandlingMiddleware
-└── AppointmentService/
-    ├── Controllers/        SlotsController, AppointmentsController
-    ├── Services/           ISlotService / SlotService, IBookingService / BookingService
-    ├── Repositories/       ISlotRepository / SlotRepository, IAppointmentRepository / AppointmentRepository
-    ├── Security/           JwtSettings, UserClaimsExtensions, BearerSecuritySchemeTransformer
-    ├── Data/               AppointmentDbContext, UTC date converters
-    ├── Models/             Slot, Appointment, AppointmentStatus, Roles
-    ├── DTOs/               CreateSlotRequest, SlotResponse, BookAppointmentRequest, AppointmentResponse
-    ├── Exceptions/         AppException and the business exceptions
-    └── Middleware/         ExceptionHandlingMiddleware
+├── AuthService/                 # :7023 — users, JWT, memberships
+├── AppointmentService/          # :7259 — slots, appointments
+├── AggregateService/            # :7300 — BFF appointment overview
+├── AuthDb/                      # SQL scripts for WellTimes_AuthDb
+├── AppointmentDb/               # SQL scripts for WellTimes_AppointmentDb
+├── welltimes-frontend/          # React SPA
+├── 006_SeedMembershipPlans.sql  # Sample plans (Basic / Standard / Premium)
+└── WellTimes.Appointments.slnx
 ```
 
-**What each layer does**
+### AuthService (typical layout)
+
+| Folder | Role |
+|--------|------|
+| `Controllers/` | Auth, Admin, Users, MembershipPlans, Memberships, InternalUsers |
+| `Services/` | Account, Admin, User, Membership*, UserDirectory |
+| `Repositories/` | User, MembershipPlan, Membership (Dapper → SPs) |
+| `Data/` | `StoredProcedures`, `StoredProcedure` helper, health check |
+| `Security/` | JWT token service, BCrypt hasher, service-key filter |
+| `Exceptions/` + `Middleware/` | Typed errors + global handler |
+
+### AppointmentService
+
+| Folder | Role |
+|--------|------|
+| `Controllers/` | Slots, Appointments |
+| `Services/` | SlotService, BookingService |
+| `Repositories/` | Slot, Appointment |
+| `Data/` | SP names + Dapper helper |
+
+### AggregateService
+
+| Folder | Role |
+|--------|------|
+| `Controllers/` | `GET /api/aggregate/appointments` |
+| `Services/` | Merge appointments + user emails |
+| `Clients/` | HttpClients: Bearer forward → Appointment; `X-Service-Key` → Auth |
+| *No SQL / no repositories* | |
+
+### What each layer must / must not do
 
 | Layer | Responsibility | Must not |
-|---|---|---|
-| Controller | Receive the HTTP request, read identity from the token, return the HTTP response | Contain business rules or database code |
-| Service | Business rules (for example, "a slot must start in the future") | Know about HTTP or SQL |
-| Repository | All database access | Contain business decisions |
-| DTO | Shape of data entering and leaving the API | Contain logic |
-| Model | Shape of data stored in the database | Contain logic |
+|-------|----------------|----------|
+| Controller | HTTP, identity, status codes | Business rules or SQL |
+| Service | Business rules | Know HTTP or raw SQL |
+| Repository | Call stored procedures via Dapper | Business decisions |
+| DTO | API shape | Logic |
+| Model | Persistence shape | Logic |
+
+---
 
 ## Getting started
 
 ### Prerequisites
 
-- .NET 10 SDK
-- Visual Studio (with the **ASP.NET and web development** workload)
-- SQL Server LocalDB (installed with Visual Studio) or a full SQL Server instance
+- .NET 10 SDK  
+- Visual Studio (ASP.NET workload) or VS Code / Cursor  
+- SQL Server LocalDB (or full SQL Server)  
+- Node.js (for the frontend)
 
-### 1. Configure the databases
+### 1. Connection strings
 
-Each service has a connection string in its `appsettings.json`. The defaults use LocalDB:
-
-```json
-"ConnectionStrings": {
-  "AuthDb": "Server=(localdb)\\MSSQLLocalDB;Database=WellTimes_AuthDb;Trusted_Connection=True;TrustServerCertificate=True"
-}
-```
+**AuthService** `appsettings.json`:
 
 ```json
 "ConnectionStrings": {
-  "AppointmentDb": "Server=(localdb)\\MSSQLLocalDB;Database=WellTimes_AppointmentDb;Trusted_Connection=True;TrustServerCertificate=True"
+  "AuthDb": "Server=(localdb)\\MSSQLLocalDB;AttachDbFilename=C:\\Users\\...\\WellTimes_AuthDb.mdf;Database=WellTimes_AuthDb;Trusted_Connection=True;"
 }
 ```
 
-If you use a full SQL Server instance, change `Server=` accordingly. Note that SSMS must connect to the **same** server that the connection string points to, otherwise the databases will appear to be missing.
+**AppointmentService** similarly points at `WellTimes_AppointmentDb`.
 
-### 2. Configure JWT
+Adjust paths/server if needed. SSMS must connect to the **same** LocalDB instance the apps use.
 
-Both services need the **identical** `Jwt` section. If any value differs, every token is rejected with `401`.
+### 2. Apply SQL scripts (not EF migrations)
+
+Run in order against the right database:
+
+**AuthDb**
+
+1. `AuthDb/001_Schema.sql`  
+2. `AuthDb/002_StoredProcedures.sql`  
+3. `AuthDb/003_UserSummaries.sql`  
+4. `AuthDb/004_Membership_Schema.sql`  
+5. `AuthDb/005_Membership_StoredProcedures.sql` (ensure `QUOTED_IDENTIFIER ON` for filtered indexes)  
+6. Seed plans: repo-root `006_SeedMembershipPlans.sql` (Basic / Standard / Premium)  
+7. `AuthDb/007_Users_Crud_StoredProcedures.sql`  
+
+**AppointmentDb**
+
+1. `AppointmentDb/001_Schema.sql`  
+2. `AppointmentDb/002_StoredProcedures.sql`  
+
+Example:
+
+```powershell
+sqlcmd -S "(localdb)\MSSQLLocalDB" -d WellTimes_AuthDb -i "AuthDb\001_Schema.sql"
+# ... remaining scripts
+```
+
+### 3. JWT (identical on Auth, Appointment, Aggregate)
 
 ```json
 "Jwt": {
@@ -140,11 +202,23 @@ Both services need the **identical** `Jwt` section. If any value differs, every 
 }
 ```
 
-The secret key must be at least 32 characters. The value above is for local development only. See [Production notes](#production-notes).
+If any value differs, tokens fail with **401**.
 
-### 3. Configure the seeded admin (development)
+### 4. Internal service key (Auth + Aggregate)
 
-The first Admin account is created automatically at AuthService startup. Add this to `AuthService/appsettings.Development.json`:
+Used for Aggregate → Auth `GET /api/internal/users`:
+
+```json
+"InternalApi": {
+  "ServiceKey": "dev-only-internal-service-key-change-me-0123456789"
+}
+```
+
+Must be at least 32 characters and **match** on both services.
+
+### 5. Seeded admin (Development)
+
+In `AuthService/appsettings.Development.json` at the **root** (not under `Logging`):
 
 ```json
 "SeedAdmin": {
@@ -154,249 +228,276 @@ The first Admin account is created automatically at AuthService startup. Add thi
 }
 ```
 
-The seeder is idempotent: if the email already exists, it does nothing. If the section is empty, no admin is created.
+Idempotent: skips if the email already exists.
 
-### 4. Create the databases
+### 6. Run the backends
 
-In Visual Studio, open **Tools -> NuGet Package Manager -> Package Manager Console** and run each command **with explicit project flags**. EF uses the startup project's `appsettings.json`, so without the flags it can pick the wrong service.
+Multi-startup: AuthService, AppointmentService, AggregateService → Start (F5), or:
 
-```
-Update-Database -Project AuthService -StartupProject AuthService
-Update-Database -Project AppointmentService -StartupProject AppointmentService
-```
-
-The migrations are already in the repository. If you change a model, add a new migration first, for example:
-
-```
-Add-Migration <MigrationName> -Project AppointmentService -StartupProject AppointmentService
+```powershell
+dotnet run --project AuthService --launch-profile https
+dotnet run --project AppointmentService --launch-profile https
+dotnet run --project AggregateService --launch-profile https
 ```
 
-### 5. Run both services
+| Service | HTTPS | HTTP | Swagger |
+|---------|-------|------|---------|
+| AuthService | https://localhost:7023 | http://localhost:5097 | `/swagger` |
+| AppointmentService | https://localhost:7259 | http://localhost:5146 | `/swagger` |
+| AggregateService | https://localhost:7300 | http://localhost:5300 | `/swagger` |
 
-Right-click the solution -> **Properties** -> **Startup Project** -> **Multiple startup projects**, and set both `AuthService` and `AppointmentService` to **Start**. Then press F5.
+Health: `/health` on each service.
 
-Ports are defined in each project's `Properties/launchSettings.json`. In the default development setup:
+### 7. Run the frontend
 
-| Service | HTTPS | HTTP |
-|---|---|---|
-| AuthService | https://localhost:7023 | http://localhost:5097 |
-| AppointmentService | https://localhost:7259 | http://localhost:5146 |
+```powershell
+cd welltimes-frontend
+npm install
+npm run dev
+```
 
-Swagger UI is available at `/swagger` on each service (Development environment only). Health checks are at `/health`.
+`.env`:
+
+```
+VITE_AUTH_API_URL=https://localhost:7023
+VITE_APPOINTMENT_API_URL=https://localhost:7259
+VITE_AGGREGATE_API_URL=https://localhost:7300
+```
+
+App: http://localhost:5173  
+
+Missing `VITE_AGGREGATE_API_URL` fails fast with a clear env error.
+
+---
 
 ## Roles and permissions
 
 | Capability | Anonymous | Patient | Doctor | Admin |
-|---|:---:|:---:|:---:|:---:|
-| Register (always creates a Patient) | yes | | | |
+|------------|-----------|---------|--------|-------|
+| Register (always Patient) | yes | | | |
 | Log in | yes | yes | yes | yes |
-| Create a doctor account | | | | yes |
-| Create availability slots | | | yes | |
+| Create doctor / manage users | | | | yes |
+| Membership plans CRUD / search | | read active | read active | full |
+| Subscribe / cancel membership | | yes | | admin cancel/edit |
+| Create / edit / delete slots | | | yes | |
 | View available slots | | yes | yes | yes |
-| Book an appointment | | yes | | |
-| View my appointments | | yes | | |
-| Cancel my appointment | | yes | | |
-| View bookings on my slots | | | yes | |
+| Book / cancel appointment | | yes | | |
+| View my appointments / doctor bookings | | my | doctor | lists via API |
+| Aggregate overview (+ emails) | | yes | yes | no (UI does not call Agg) |
 
-Roles can never be chosen by the caller. Public registration always produces a `Patient`, the doctor role is assigned only by the Admin endpoint, and the first Admin comes from the seeder.
+Roles are never chosen by public registration. Doctors are created by Admin. First Admin comes from the seeder.
+
+---
 
 ## API reference
 
-### AuthService
+### AuthService (`https://localhost:7023`)
 
 | Method | Route | Access | Description |
-|---|---|---|---|
-| POST | `/api/auth/register` | Public | Create a Patient account |
-| POST | `/api/auth/login` | Public | Returns a JWT and the user's details |
-| POST | `/api/admin/doctors` | Admin | Create a Doctor account |
-| GET | `/health` | Public | Service and database health |
+|--------|-------|--------|-------------|
+| POST | `/api/Auth/register` | Public | Create Patient |
+| POST | `/api/Auth/login` | Public | JWT + user |
+| POST | `/api/admin/doctors` | Admin | Create Doctor |
+| POST | `/api/users?role=` | Admin | Create user (any role) |
+| GET | `/api/users` | Admin | List users (`?role=`) |
+| GET | `/api/users/{id}` | Admin | Get user |
+| PUT | `/api/users/{id}` | Admin | Update user |
+| DELETE | `/api/users/{id}` | Admin | Delete user (blocked if in use) |
+| GET/POST/PUT/DELETE | `/api/membership-plans` | Auth / Admin write | Plans CRUD |
+| GET | `/api/membership-plans/search` | Admin | Paged search |
+| POST/GET/PUT/DELETE | `/api/memberships` | Patient / Admin | Subscribe, list, update, cancel |
+| GET | `/api/memberships/me` | Patient | Own memberships |
+| GET | `/api/internal/users?ids=` | Service key | User summaries for Aggregate |
+| GET | `/health` | Public | Health |
 
-**Register / create doctor body**
-
-```json
-{
-  "fullName": "Test Patient",
-  "email": "patient@welltime.com",
-  "password": "Passw0rd123"
-}
-```
-
-Validation: full name required (max 100), valid email (max 256), password 8 to 100 characters. Emails are trimmed and lowercased, and are unique at the database level.
-
-**Login body**
+Register / doctor body:
 
 ```json
-{
-  "email": "patient@welltime.com",
-  "password": "Passw0rd123"
-}
+{ "fullName": "Test Patient", "email": "patient@welltime.com", "password": "Passw0rd123" }
 ```
 
-**Login response**
+Validation: name required (max 100), email (max 256), password 6–100 chars. Emails trimmed/lowercased; unique in DB.
 
-```json
-{
-  "accessToken": "<jwt>",
-  "expiresAtUtc": "2026-10-15T06:18:06Z",
-  "user": { "id": "...", "fullName": "Test Patient", "email": "patient@welltime.com", "role": "Patient" }
-}
-```
+### AppointmentService (`https://localhost:7259`)
 
-### AppointmentService
-
-All endpoints require the header `Authorization: Bearer <token>`.
+All routes below need `Authorization: Bearer <token>` unless noted.
 
 | Method | Route | Role | Description |
-|---|---|---|---|
-| POST | `/api/slots` | Doctor | Create an availability slot |
-| GET | `/api/slots/available` | Any authenticated user | List future, unbooked slots |
-| POST | `/api/appointments` | Patient | Book a slot |
-| GET | `/api/appointments/my` | Patient | List my appointments |
-| POST | `/api/appointments/{id}/cancel` | Patient | Cancel my appointment |
-| GET | `/api/appointments/doctor` | Doctor | List bookings on my slots |
-| GET | `/health` | Public | Service and database health |
+|--------|-------|------|-------------|
+| POST | `/api/slots` | Doctor | Create slot |
+| GET | `/api/slots` | Authenticated | Available slots (collection) |
+| GET | `/api/slots/available` | Authenticated | Same list (alias) |
+| GET | `/api/slots/mine` | Doctor | Doctor’s slots |
+| GET | `/api/slots/{id}` | Authenticated | Get by id |
+| PUT | `/api/slots/{id}` | Doctor | Change times |
+| DELETE | `/api/slots/{id}` | Doctor | Delete open slot |
+| POST | `/api/appointments` | Patient | Book |
+| GET | `/api/appointments` | Role-scoped | Admin all / doctor / patient |
+| GET | `/api/appointments/my` | Patient | My appointments |
+| GET | `/api/appointments/doctor` | Doctor | Bookings on my slots |
+| GET | `/api/appointments/{id}` | Owner / doctor / admin | Get by id |
+| PUT/DELETE | `/api/appointments/{id}` | Patient | Cancel (soft) |
+| POST | `/api/appointments/{id}/cancel` | Patient | Legacy cancel |
+| GET | `/health` | Public | Health |
 
-**Create slot body**
+Doctor/patient identity always comes from the token, never from the body.
 
-```json
-{
-  "startTime": "2026-10-25T09:00:00Z",
-  "endTime": "2026-10-25T09:30:00Z"
-}
-```
+### AggregateService (`https://localhost:7300`)
 
-The doctor's identity comes from the token, never from the body.
+| Method | Route | Role | Description |
+|--------|-------|------|-------------|
+| GET | `/api/aggregate/appointments` | Patient, Doctor | Appointments + emails (+ optional warnings) |
+| GET | `/health` | Public | Health |
 
-**Book appointment body**
-
-```json
-{ "slotId": "<slot guid>" }
-```
-
-The patient's identity comes from the token, never from the body.
+Response shape (conceptually): `{ items: [...], warnings: string[] }`.
 
 ### Status codes
 
-| Code | Meaning in this API |
-|---|---|
-| 200 / 201 | Success / created |
-| 400 | Invalid input (validation, bad time range, slot in the past) |
-| 401 | Missing, expired, tampered, or wrong-issuer token, or wrong credentials at login |
-| 403 | Authenticated, but the role is not allowed |
-| 404 | Slot or appointment not found (also returned for someone else's appointment) |
-| 409 | Conflict: email exists, slot overlap, slot already booked, appointment already cancelled |
-| 500 | Unexpected error (details are logged, not returned) |
+| Code | Meaning |
+|------|---------|
+| 200 / 201 / 204 | Success / created / no content |
+| 400 | Validation / invalid times |
+| 401 | Missing/invalid token or bad login |
+| 403 | Wrong role |
+| 404 | Not found (incl. “not yours”) |
+| 409 | Conflict (email, overlap, booked, membership) |
+| 502 / 503 | Aggregate: bad/unavailable upstream (Appointment) |
+| 500 | Unexpected (logged; generic client message) |
 
-**Error response shape**
+Error body (business errors):
 
 ```json
-{
-  "status": 409,
-  "message": "This slot has already been booked.",
-  "traceId": "0HNG..."
-}
+{ "status": 409, "message": "This slot has already been booked.", "traceId": "0HNG..." }
 ```
 
-Input validation failures (`400`) use the standard ASP.NET `ProblemDetails` format with an `errors` object.
+---
 
 ## How authentication works
 
-1. The user logs in at AuthService. The password is verified against the BCrypt hash.
-2. AuthService returns a signed JWT containing: `sub` (user id), `email`, `name`, `role`, `jti`, `nbf`, `exp`, `iss`, `aud`.
-3. The client sends the token in the `Authorization: Bearer` header.
-4. The receiving service validates the **signature, issuer, audience and lifetime** (30-second clock skew) using the shared secret, then reads `role` and enforces `[Authorize(Roles = ...)]`.
+1. User logs in at AuthService; password checked against BCrypt hash.  
+2. AuthService returns a signed JWT: `sub`, `email`, `name`, `role`, `jti`, `nbf`, `exp`, `iss`, `aud`.  
+3. Client sends `Authorization: Bearer <token>`.  
+4. Each API validates signature, issuer, audience, lifetime (~30s skew), then enforces `[Authorize(Roles = ...)]`.  
 
-A JWT is **signed, not encrypted**: anyone can read the payload, so no secrets are ever placed in it. Changing any character of the payload invalidates the signature, so a user cannot promote themselves to another role.
+JWT is signed, not encrypted—never put secrets in claims. Login uses one generic failure message for unknown email and wrong password.
 
-Login uses a single generic message for both "unknown email" and "wrong password", so an attacker cannot discover which emails have accounts.
+---
 
-## Error handling and crash handling
+## AggregateService (BFF)
 
-- **Custom exceptions.** Business errors derive from `AppException`, which carries its own HTTP status code (for example `SlotAlreadyBookedException` -> 409).
-- **Global exception middleware**, registered first in the pipeline so it wraps everything:
-  - `AppException` -> logged as a warning, and the exact message and status are returned.
-  - Any other exception -> logged as an error with the full stack trace, and the client receives only a generic 500 message.
-- **Trace ids.** Every error response contains a `traceId`, and the same id appears in the log line, so a reported error can be found in the logs.
-- **Transactions.** Booking and the slot-flag update succeed or fail together, so a crash between the steps cannot leave inconsistent data.
-- **Health endpoints.** `/health` returns `200 Healthy` when the service can reach its own database and `503 Unhealthy` otherwise.
-- **UTC everywhere.** All stored times are UTC, and a value converter marks every `DateTime` read from the database as UTC, so responses carry a `Z` suffix.
+**Responsibilities**
 
-Adding a new business error requires only a new class that inherits `AppException`. The middleware never changes.
+- Call AppointmentService with the **user JWT** (`/appointments/my` or `/doctor`).  
+- Deduplicate patient/doctor ids; batch Auth `GET /api/internal/users` with **`X-Service-Key`**.  
+- Merge into overview DTOs (names already on appointments; emails from Auth).  
+- **Graceful degradation**: Auth down → still **200** with `null` emails and a warning.  
+- **Hard failure**: Appointment down → **503/502**, not a fake empty success.  
+
+**Not Aggregate’s job:** owning SQL, booking/membership rules, edge rate limiting / DDoS (use a gateway).
+
+**Frontend:** Bookings, My Appointments, and My Slots (patient details) use Aggregate. Admin pages do not.
+
+---
+
+## Error handling
+
+- Business errors inherit `AppException` with an HTTP status.  
+- Global middleware (first in pipeline):  
+  - `AppException` → warning log + exact status/message (+ `traceId`)  
+  - Other exceptions → error log + generic 500  
+- Booking/cancel/membership writes use SPs with transactions / result codes so steps stay consistent.  
+- Times stored/returned as UTC.
+
+---
 
 ## Double-booking protection
 
-Two patients booking the same slot at the same instant is the main concurrency risk. It is handled in three layers:
+1. Service checks `IsBooked` → friendly **409**.  
+2. SP booking: `UPDATE Slots SET IsBooked = 1 WHERE Id = @id AND IsBooked = 0` then insert (atomic).  
+3. Filtered unique index on `Appointments(SlotId) WHERE Status = 'Booked'`.  
 
-1. **Friendly check** in `BookingService`: if the slot is already marked booked, return `409` immediately.
-2. **Atomic claim** in `AppointmentRepository.TryCreateAsync`, inside a transaction:
-   ```sql
-   UPDATE Slots SET IsBooked = 1 WHERE Id = @id AND IsBooked = 0
-   ```
-   Exactly one concurrent request sees "1 row affected" and wins. The others get `409`.
-3. **Filtered unique index** on `Appointments(SlotId) WHERE Status = 'Booked'`. Even if the application code had a bug, the database refuses two active bookings for one slot, while cancelled history stays allowed.
+Application messages + database guarantees.
 
-Code checks give good messages, and database constraints give guarantees. The system needs both.
+---
+
+## Memberships
+
+- **Plans** (Admin): price (PKR), duration days, max active bookings, soft deactivate.  
+- **Subscribe** (Patient): one Active membership per user; past end date surfaces as **Expired** (calculated).  
+- Conflicts: already active, plan inactive → **409**.  
+- Frontend: Admin **Plans** / **Memberships**; Patient **Membership**.
+
+---
 
 ## SOLID principles in this codebase
 
-| Principle | Where it appears | What to point out |
-|---|---|---|
-| **S** Single Responsibility | Controller / Service / Repository split in both services | Controllers translate HTTP, services hold rules, repositories hold SQL. `JwtTokenService` only creates tokens, `BCryptPasswordHasher` only hashes, `ExceptionHandlingMiddleware` only converts exceptions. |
-| **O** Open/Closed | `AppException` hierarchy and `ExceptionHandlingMiddleware` | A new error type is one new class, and the middleware is never edited. Adding a booking rule is a new `if` in the service without touching controllers or repositories. |
-| **L** Liskov Substitution | `IPasswordHasher`, `ITokenService`, `AppException` subclasses | Any implementation can replace another without breaking callers. For example, `Verify(x, Hash(x))` is always true for any hasher, and any `AppException` subclass is handled correctly by the middleware. |
-| **I** Interface Segregation | `IAccountService` vs `IAdminService`, `ISlotRepository` vs `IAppointmentRepository`, `IUserRepository` | Small, focused interfaces. Public registration does not depend on admin-only capabilities, and the slot feature does not depend on appointment operations. |
-| **D** Dependency Inversion | Constructors everywhere, `Program.cs` as the composition root | Services depend on interfaces (`IUserRepository`, `IPasswordHasher`, `ITokenService`, `ISlotRepository`, `TimeProvider`), never on EF Core, BCrypt, or the system clock directly. Only `Program.cs` knows the concrete classes. |
+| Principle | Where |
+|-----------|--------|
+| **S** | Controllers / services / repositories split; token service vs hasher vs middleware |
+| **O** | New `AppException` types without changing middleware |
+| **L** | `IPasswordHasher`, `ITokenService`, exception subclasses |
+| **I** | Small interfaces (`ISlotRepository` vs `IAppointmentRepository`, membership vs account) |
+| **D** | Constructors + DI; repositories depend on connection factory + SP names, not EF |
 
-**Not strictly SOLID, but related good practice:** the options pattern (`JwtSettings`, `SeedAdminSettings`) for typed configuration, DTOs separate from database models, and constants for role names.
+Also: options pattern for JWT / InternalApi / SeedAdmin; DTOs ≠ models; role name constants.
+
+---
 
 ## Manual test walkthrough
 
-Run both services, open Swagger on each, and follow this chain (use the **Authorize** button and paste the token without the word `Bearer`):
+### Backend (Swagger)
 
-1. **Admin**: log in as the seeded admin and confirm the token's `role` is `Admin`.
-2. **Create doctor**: `POST /api/admin/doctors` with the Admin token -> `201`.
-3. **Doctor**: log in as the doctor and `POST /api/slots` with a future time -> `201`.
-4. **Patient**: register and log in, then `GET /api/slots/available` -> the slot is listed.
-5. **Book**: `POST /api/appointments` as the patient -> `201`.
-6. **Conflict checks**: book the same slot again -> `409`. Book it as a second patient -> `409`.
-7. **Security checks**:
-   - no token -> `401`
-   - Patient token on `POST /api/slots` -> `403`
-   - Doctor token on `POST /api/appointments` -> `403`
-   - tampered token -> `401`
-   - Patient cancelling someone else's appointment -> `404`
-8. **Cancel**: cancel the appointment -> `200`. The slot reappears in `/available`, and a second cancel returns `409`.
-9. **Doctor view**: `GET /api/appointments/doctor` shows the bookings, including the cancelled one.
-10. **Health**: open `/health` on both services -> `Healthy`.
+1. Login as seeded admin → role Admin.  
+2. `POST /api/admin/doctors` → 201; login as doctor; create a future slot.  
+3. Register/login patient; list available slots; book → 201; second book → 409.  
+4. Security: no token → 401; wrong role → 403; cancel someone else’s appointment → 404.  
+5. Cancel → slot available again; second cancel → 409.  
+6. Membership: list plans → subscribe → subscribe again → 409; expire via SQL → status Expired → subscribe again.  
+7. Aggregate: with all services up, overview includes emails; stop Auth → bookings still list with warning; stop Appointment → Aggregate 503.
+
+### Frontend
+
+1. Admin: Plans / Memberships in sidebar; create/search/deactivate plans; manage memberships.  
+2. Patient: Membership subscribe/cancel; appointments show doctor email via Aggregate.  
+3. Doctor: Bookings / My Slots show patient email; Network tab → Aggregate `:7300` for overview.  
+4. Doctor visiting `/membership-plans` → redirected to dashboard.  
+5. Stop Auth → membership pages show “Cannot reach the server…” + Try again.
+
+---
 
 ## Production notes
 
-This project is built for development and learning. Before any real deployment:
+- Never commit JWT secret, service key, or seed passwords; use env vars / secret stores.  
+- Rotate/remove seed admin after first deploy.  
+- Prefer trusted TLS and least-privilege SQL logins.  
+- Keep Swagger Development-only.  
+- Rate-limit login/register at the edge (gateway); Aggregate is not a DDoS shield.  
+- Keep Auth and Aggregate `InternalApi:ServiceKey` in sync.
 
-- **Secrets.** Never commit the JWT secret key or the seed admin password. Provide them through environment variables or a secrets manager (for local work, .NET user secrets), and use a long random key.
-- **Seed admin.** Remove or rotate the seeded admin password after the first login, and keep `SeedAdmin` out of production configuration.
-- **HTTPS and SQL.** Remove `TrustServerCertificate=True` and use properly trusted certificates and least-privilege SQL logins instead of Windows trusted connections where appropriate.
-- **API docs.** Swagger and OpenAPI are enabled in Development only. Keep it that way.
-- **Dependencies.** Keep NuGet packages updated and resolve security warnings (for example `NU1902`) by upgrading the affected package.
-- **Rate limiting** on login and register to slow brute-force attempts.
+---
 
 ## Known limitations
 
-- **Roles live inside the token.** If a user's role changes in the database, existing tokens keep the old role until they expire (default 60 minutes). Refresh tokens and revocation are not implemented.
-- **Doctor name is a snapshot.** `DoctorName` is copied from the token when a slot is created and does not update if the user's name changes later.
-- **Orphaned references.** Because users live in another database, deleting a user does not clean up their slots or appointments, and no user deletion endpoint exists.
-- **No pagination** on list endpoints.
-- **Single time zone model.** Times are stored in UTC, and clients are responsible for converting to local time.
-- **No automated tests yet.**
+- Role changes in DB do not affect existing JWTs until expiry (no refresh/revocation).  
+- `DoctorName` / `PatientName` on slots/appointments are snapshots at write time.  
+- Cross-DB Guids: deleting a user does not cascade slots/appointments.  
+- Membership `MaxActiveBookings` is stored but not enforced in Appointment booking yet.  
+- Limited automated tests.  
+- Aggregate covers overview reads only—not a full API gateway.
+
+---
 
 ## Future improvements
 
-Deliberately left out to keep the project simple:
+- Unit tests for services with fake repositories  
+- Enforce membership booking limits in AppointmentService  
+- Notification service on `AppointmentBooked` (queue)  
+- Docker Compose for all services + SQL  
+- YARP/API gateway as single public entry + rate limits  
+- Refresh tokens / revocation  
+- Structured logging (e.g. Serilog) keyed by `traceId`
+```
 
-- **Unit tests** for `SlotService`, `BookingService` and `AccountService` using fake repositories, which the interface-based design is built for.
-- **Message queue** (for example RabbitMQ with MassTransit) to publish an `AppointmentBooked` event, so a Notification service can send confirmations without slowing or breaking the booking.
-- **Docker and Docker Compose** to start both services and SQL Server with one command. The existing `/health` endpoints and configuration-based settings are already container-friendly.
-- **API Gateway** (for example YARP) as a single entry point for clients.
-- **Refresh tokens** and token revocation.
-- **Doctor features:** list own slots, delete unbooked slots. **Admin features:** list and deactivate users.
-- **Structured logging** (Serilog) to a central log store, using the existing `traceId`.
+---
+
+Paste this over the existing root `README.md`, or switch to **Agent mode** and ask me to apply it.
